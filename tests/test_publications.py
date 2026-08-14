@@ -14,6 +14,7 @@ BIB = r"""
     address = "Abu Dhabi, UAE",
     publisher = "ELRA \& ICCL",
     url = "https://aclanthology.org/2025.coling-main.472/",
+    doi = "10.1234/coling.472",
     pages = "7087--7098",
     code = "https://github.com/example/priest",
 }
@@ -42,6 +43,15 @@ BIB = r"""
     archivePrefix = "arXiv",
     year = "2023",
 }
+
+@inproceedings{short2022,
+    title = "Short Venue Entry",
+    author = "Gessler, Luke",
+    booktitle = "Proceedings of the 5th Workshop on Computational Methods",
+    venue = "ComputEL",
+    award = "Best Paper",
+    year = "2022",
+}
 """
 
 
@@ -66,14 +76,14 @@ def test_missing_bib_is_not_fatal(tmp_path):
 
 def test_entries_are_sorted_newest_first(bib_path):
     pubs = load(bib_path)
-    assert [p['year'] for p in pubs['all']] == [2025, 2024, 2024, 2023]
+    assert [p['year'] for p in pubs['all']] == [2025, 2024, 2024, 2023, 2022]
     # Within 2024, November sorts ahead of June.
     assert pubs['all'][1]['key'] == 'coli2024'
 
 
 def test_grouping_by_year(bib_path):
     groups = load(bib_path)['by_year']
-    assert [g['year'] for g in groups] == [2025, 2024, 2023]
+    assert [g['year'] for g in groups] == [2025, 2024, 2023, 2022]
     assert len(groups[1]['entries']) == 2
 
 
@@ -151,6 +161,44 @@ def test_highlight_from_yaml(bib_path, tmp_path):
     assert by_key['coli2024']['authors'][1]['highlight'] is True   # Gessler
     assert by_key['coli2024']['authors'][0]['highlight'] is False  # Zeldes
     assert by_key['preprint2023']['authors'][0]['highlight'] is True  # Nobody
+
+
+def test_short_venue_field_wins_for_display(bib_path):
+    by_key = {p['key']: p for p in load(bib_path)['all']}
+    pub = by_key['short2022']
+    assert pub['venue'] == 'ComputEL'
+    assert pub['venue_full'] == 'Proceedings of the 5th Workshop on Computational Methods'
+    # The long form still drives classification, so this stays a workshop.
+    assert pub['kind'] == 'workshop'
+
+
+def test_venue_falls_back_to_long_form(bib_path):
+    by_key = {p['key']: p for p in load(bib_path)['all']}
+    pub = by_key['marashian-etal-2025-priest']
+    assert pub['venue'] == 'Proceedings of COLING'
+    assert pub['venue_full'] == 'Proceedings of COLING'
+
+
+def test_doi_link_can_be_suppressed(bib_path):
+    # priest has both a url and a doi, so by default the doi shows up as an
+    # extra link alongside the main one.
+    default = {p['key']: p for p in load(bib_path)['all']}
+    assert {'label': 'DOI', 'url': 'https://doi.org/10.1234/coling.472'} \
+        in default['marashian-etal-2025-priest']['links']
+
+    without = load(bib_path, PUBLICATIONS_DOI_LINK=False)
+    assert not any(link['label'] == 'DOI'
+                   for p in without['all'] for link in p['links'])
+    # Other link fields are unaffected.
+    suppressed = {p['key']: p for p in without['all']}
+    assert {'label': 'Code', 'url': 'https://github.com/example/priest'} \
+        in suppressed['marashian-etal-2025-priest']['links']
+
+
+def test_award_field(bib_path):
+    by_key = {p['key']: p for p in load(bib_path)['all']}
+    assert by_key['short2022']['award'] == 'Best Paper'
+    assert by_key['coli2024']['award'] == ''
 
 
 def test_author_full_names(bib_path):

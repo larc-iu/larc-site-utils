@@ -34,6 +34,9 @@ Settings
     people page is highlighted automatically as the group changes.
 ``PUBLICATIONS_LINK_FIELDS``
     ``[(field, label), ...]`` of extra BibTeX fields to surface as links.
+``PUBLICATIONS_DOI_LINK``
+    Whether an entry's DOI is offered as an extra link when it isn't already
+    the entry's main link. Defaults to True.
 """
 
 import logging
@@ -198,11 +201,16 @@ def _parse_year(value):
 
 
 def _venue_and_kind(entry_type, fields):
-    """Work out where a paper appeared and what sort of venue that is."""
+    """Work out where a paper appeared, in full, and what sort of venue it is.
+
+    This is the long form -- the whole "Proceedings of the ..." string. An
+    entry can also carry a short `venue` field ("ACL", "ComputEL"), which is
+    what a publication list usually wants to show; see `_entry_to_dict`.
+    """
     get = lambda name: latex_to_text(fields.get(name, ''))
 
     if entry_type == 'article':
-        venue = get('journal')
+        venue = get('journal') or get('journaltitle')
         return venue, 'preprint' if 'arxiv' in venue.lower() else 'journal'
     if entry_type in ('inproceedings', 'conference'):
         venue = get('booktitle')
@@ -237,29 +245,34 @@ def _primary_url(fields):
     return ''
 
 
-def _extra_links(fields, primary, link_fields):
+def _extra_links(fields, primary, link_fields, doi_link=True):
     links = []
     for field, label in link_fields:
         url = latex_to_url(fields.get(field, ''))
         if url and url != primary:
             links.append({'label': label, 'url': url})
 
-    doi = latex_to_url(fields.get('doi', ''))
-    if doi:
-        doi_url = doi if doi.startswith('http') else 'https://doi.org/' + doi
-        if doi_url != primary:
-            links.append({'label': 'DOI', 'url': doi_url})
+    if doi_link:
+        doi = latex_to_url(fields.get('doi', ''))
+        if doi:
+            doi_url = doi if doi.startswith('http') else 'https://doi.org/' + doi
+            if doi_url != primary:
+                links.append({'label': 'DOI', 'url': doi_url})
     return links
 
 
-def _entry_to_dict(key, entry, highlight_keys, link_fields):
+def _entry_to_dict(key, entry, highlight_keys, link_fields, doi_link=True):
     fields = {name.lower(): value for name, value in entry.fields.items()}
     entry_type = entry.type.lower()
 
     authors = [_person_to_dict(p, highlight_keys) for p in entry.persons.get('author', [])]
     editors = [_person_to_dict(p, highlight_keys) for p in entry.persons.get('editor', [])]
-    venue, kind = _venue_and_kind(entry_type, fields)
+    venue_full, kind = _venue_and_kind(entry_type, fields)
     primary = _primary_url(fields)
+
+    # A short `venue` field wins for display; without one the long form is
+    # shown, so an entry pasted straight from the ACL Anthology is never blank.
+    venue_short = latex_to_text(fields.get('venue', ''))
 
     return {
         'key': key,
@@ -270,7 +283,9 @@ def _entry_to_dict(key, entry, highlight_keys, link_fields):
         'editors': editors,
         'year': _parse_year(fields.get('year')),
         'month': _parse_month(fields.get('month')),
-        'venue': venue,
+        'venue': venue_short or venue_full,
+        'venue_full': venue_full,
+        'award': latex_to_text(fields.get('award', '')),
         'pages': latex_to_text(fields.get('pages', '')),
         'volume': latex_to_text(fields.get('volume', '')),
         'number': latex_to_text(fields.get('number', '')),
@@ -279,7 +294,7 @@ def _entry_to_dict(key, entry, highlight_keys, link_fields):
         'note': latex_to_text(fields.get('note', '')),
         'abstract': latex_to_text(fields.get('abstract', '')),
         'url': primary,
-        'links': _extra_links(fields, primary, link_fields),
+        'links': _extra_links(fields, primary, link_fields, doi_link),
         'highlighted': any(a['highlight'] for a in authors),
     }
 
@@ -299,7 +314,20 @@ def load_publications(settings):
             logger.warning('publications: no BibTeX file found at %r', configured)
         return {'all': [], 'by_year': [], 'by_kind': []}
 
-    cache_key = (os.path.abspath(path), os.path.getmtime(path))
+    highlight_keys = _highlight_keys(settings)
+    link_fields = settings.get('PUBLICATIONS_LINK_FIELDS', DEFAULT_LINK_FIELDS)
+    doi_link = settings.get('PUBLICATIONS_DOI_LINK', True)
+
+    # Everything that changes the result belongs in the key, not just the file:
+    # keying on the path alone would hand one site's rendering to another that
+    # reads the same .bib with different settings.
+    cache_key = (
+        os.path.abspath(path),
+        os.path.getmtime(path),
+        frozenset(highlight_keys),
+        tuple(tuple(pair) for pair in link_fields),
+        bool(doi_link),
+    )
     if cache_key in _CACHE:
         return _CACHE[cache_key]
 
@@ -309,11 +337,8 @@ def load_publications(settings):
         logger.error('publications: could not parse %s: %s', path, e)
         return {'all': [], 'by_year': [], 'by_kind': []}
 
-    highlight_keys = _highlight_keys(settings)
-    link_fields = settings.get('PUBLICATIONS_LINK_FIELDS', DEFAULT_LINK_FIELDS)
-
     entries = [
-        _entry_to_dict(key, entry, highlight_keys, link_fields)
+        _entry_to_dict(key, entry, highlight_keys, link_fields, doi_link)
         for key, entry in data.entries.items()
     ]
     entries.sort(key=_sort_key)
