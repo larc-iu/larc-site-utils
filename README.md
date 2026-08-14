@@ -92,6 +92,8 @@ venue name (a `booktitle` mentioning "workshop" is a workshop).
 | `HIGHLIGHT_AUTHORS` | `[]` | Names to mark, as `'Luke Gessler'` or `'Gessler, Luke'`. |
 | `HIGHLIGHT_AUTHORS_FROM_YAML` | `None` | YAML basename(s) whose `name` fields also get marked — point it at `people` and the people page keeps itself in sync. |
 | `PUBLICATIONS_LINK_FIELDS` | PDF, Code, Data, Slides, Poster, Video, Demo, Website | Extra `.bib` fields surfaced as links. |
+| `PUBLICATIONS_DOI_LINK` | `True` | Offer an entry's DOI as an extra link when it isn't already the main link. |
+| `PUBLICATIONS_MIN_YEAR` | `None` | Show only papers from this year onward. Older and undated entries stay in the `.bib` but aren't rendered. |
 
 Extra links live in the `.bib` as non-standard fields. LaTeX ignores unknown
 fields, so entries stay valid:

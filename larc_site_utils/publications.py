@@ -37,6 +37,9 @@ Settings
 ``PUBLICATIONS_DOI_LINK``
     Whether an entry's DOI is offered as an extra link when it isn't already
     the entry's main link. Defaults to True.
+``PUBLICATIONS_MIN_YEAR``
+    Show only papers from this year onward, leaving older entries in the .bib
+    untouched. Undated entries are excluded along with the older ones.
 """
 
 import logging
@@ -317,6 +320,7 @@ def load_publications(settings):
     highlight_keys = _highlight_keys(settings)
     link_fields = settings.get('PUBLICATIONS_LINK_FIELDS', DEFAULT_LINK_FIELDS)
     doi_link = settings.get('PUBLICATIONS_DOI_LINK', True)
+    min_year = settings.get('PUBLICATIONS_MIN_YEAR')
 
     # Everything that changes the result belongs in the key, not just the file:
     # keying on the path alone would hand one site's rendering to another that
@@ -327,6 +331,7 @@ def load_publications(settings):
         frozenset(highlight_keys),
         tuple(tuple(pair) for pair in link_fields),
         bool(doi_link),
+        min_year,
     )
     if cache_key in _CACHE:
         return _CACHE[cache_key]
@@ -341,6 +346,17 @@ def load_publications(settings):
         _entry_to_dict(key, entry, highlight_keys, link_fields, doi_link)
         for key, entry in data.entries.items()
     ]
+
+    if min_year is not None:
+        # Filter here rather than in the template so that `all`, `by_year` and
+        # `by_kind` all describe the same set of papers. An undated entry can't
+        # be shown to fall inside the window, so it drops out with the rest.
+        kept = [pub for pub in entries if pub['year'] and pub['year'] >= min_year]
+        if len(kept) != len(entries):
+            logger.debug('publications: %d of %d entries are from %s onward',
+                         len(kept), len(entries), min_year)
+        entries = kept
+
     entries.sort(key=_sort_key)
 
     by_year = []

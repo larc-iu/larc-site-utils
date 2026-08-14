@@ -195,6 +195,39 @@ def test_doi_link_can_be_suppressed(bib_path):
         in suppressed['marashian-etal-2025-priest']['links']
 
 
+def test_min_year_filters_all_views_consistently(bib_path):
+    pubs = load(bib_path, PUBLICATIONS_MIN_YEAR=2024)
+
+    assert [p['year'] for p in pubs['all']] == [2025, 2024, 2024]
+    assert [g['year'] for g in pubs['by_year']] == [2025, 2024]
+    # by_kind is filtered too, rather than still describing the whole file.
+    assert sum(len(g['entries']) for g in pubs['by_kind']) == 3
+    assert 'preprint2023' not in {p['key'] for p in pubs['all']}
+
+
+def test_min_year_unset_keeps_everything(bib_path):
+    assert len(load(bib_path)['all']) == 5
+
+
+def test_min_year_drops_undated_entries(tmp_path):
+    path = tmp_path / 'undated.bib'
+    path.write_text(textwrap.dedent("""
+        @misc{nodate,
+            title = "Undated Thing",
+            author = "Nobody, Anne",
+        }
+        @misc{dated,
+            title = "Dated Thing",
+            author = "Nobody, Anne",
+            year = "2025",
+        }
+    """), encoding='utf-8')
+
+    assert len(load(path)['all']) == 2
+    kept = load(path, PUBLICATIONS_MIN_YEAR=2024)['all']
+    assert [p['key'] for p in kept] == ['dated']
+
+
 def test_award_field(bib_path):
     by_key = {p['key']: p for p in load(bib_path)['all']}
     assert by_key['short2022']['award'] == 'Best Paper'
