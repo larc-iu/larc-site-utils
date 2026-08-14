@@ -1,0 +1,18 @@
+[project]
+name = "larc-site-utils"
+version = "0.1.0"
+description = "Shared Pelican plugins for the LARC group's academic sites"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pelican>=4.8.0",
+    "pybtex>=0.24.0",
+    "PyYAML>=6.0",
+]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["larc_site_utils*"]
